@@ -1,8 +1,7 @@
 export enum DiscordPresenceStatusDisplay {
   ActivityName = 0,
   ArtistName = 1,
-  SongTitle = 2,
-  ArtistAndSongTitle = 3
+  SongTitle = 2
 }
 
 export enum DiscordPresenceActivityType {
@@ -28,7 +27,6 @@ export type DiscordPresenceSettings = {
   /**
    * Maps to Discord's status_display_type:
    * 0 = activity name, 1 = state, 2 = details
-   * 3 is a custom mode that puts the combined state + details text into the activity name field.
    */
   statusDisplayType: DiscordPresenceStatusDisplay;
   /**
