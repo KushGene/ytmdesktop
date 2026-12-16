@@ -14,6 +14,7 @@ export enum DiscordActivityStatusDisplayType {
 }
 
 export type DiscordActivity = {
+  name?: string;
   type?: DiscordActivityType;
   status_display_type: DiscordActivityStatusDisplayType;
   state?: string;

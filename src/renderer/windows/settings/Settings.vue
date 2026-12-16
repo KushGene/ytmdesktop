@@ -558,12 +558,13 @@ function stepLastFMAuth() {
               :options-map="{
                 [DiscordPresenceStatusDisplay.ActivityName]: 'Activity name (YouTube Music)',
                 [DiscordPresenceStatusDisplay.ArtistName]: 'Artist name',
-                [DiscordPresenceStatusDisplay.SongTitle]: 'Song title'
+                [DiscordPresenceStatusDisplay.SongTitle]: 'Song title',
+                [DiscordPresenceStatusDisplay.ArtistAndSongTitle]: 'Artist + song title'
               }"
               type="select"
               indented
               name="Pick status display"
-              description="What Discord shows in your member status"
+              description="What Discord shows in your member status (Artist + song title keeps title/artist separate on the card)"
               @change="settingsChanged"
             />
             <YTMDSetting

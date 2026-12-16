@@ -1,5 +1,9 @@
 import { Thumbnail, VideoDetails, VideoState } from "~shared/playerstatestore/types";
-import { DiscordPresenceSettings, DiscordPresenceTimestampsMode } from "~shared/integrations/discord-presence/settings";
+import {
+  DiscordPresenceSettings,
+  DiscordPresenceStatusDisplay,
+  DiscordPresenceTimestampsMode
+} from "~shared/integrations/discord-presence/settings";
 import {
   DiscordActivity,
   DiscordActivityStatusDisplayType,
@@ -116,6 +120,14 @@ export function buildDiscordPresenceActivity({
   const renderedState = renderTemplate(settings.stateTemplate, templateContext, stateFallback);
   const details = stringLimit(renderedDetails, MAX_TEXT_LENGTH, MIN_TEXT_LENGTH);
   const state = stringLimit(renderedState, MAX_TEXT_LENGTH, MIN_TEXT_LENGTH);
+  const isCombinedStatus = settings.statusDisplayType === DiscordPresenceStatusDisplay.ArtistAndSongTitle;
+  // Use the activity name for the combined status line so details/state stay as separate card lines.
+  const activityName = isCombinedStatus
+    ? stringLimit(`${renderedState} — ${renderedDetails}`, MAX_TEXT_LENGTH, MIN_TEXT_LENGTH)
+    : undefined;
+  const statusDisplayType = isCombinedStatus
+    ? DiscordPresenceStatusDisplay.ActivityName
+    : settings.statusDisplayType;
 
   let timestamps: DiscordActivity["timestamps"];
   if (videoState === VideoState.Playing && settings.timestampsMode !== DiscordPresenceTimestampsMode.Disabled) {
@@ -162,8 +174,9 @@ export function buildDiscordPresenceActivity({
   }
 
   return {
+    name: activityName,
     type: settings.activityType as unknown as DiscordActivityType,
-    status_display_type: settings.statusDisplayType as unknown as DiscordActivityStatusDisplayType,
+    status_display_type: statusDisplayType as unknown as DiscordActivityStatusDisplayType,
     details,
     details_url: settings.clickableLinks ? `https://music.youtube.com/watch?v=${encodeURIComponent(id)}` : undefined,
     state,
