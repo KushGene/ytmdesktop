@@ -1,5 +1,9 @@
 import { Thumbnail, VideoDetails, VideoState } from "~shared/playerstatestore/types";
-import { DiscordPresenceSettings, DiscordPresenceTimestampsMode } from "~shared/integrations/discord-presence/settings";
+import {
+  DiscordPresenceSettings,
+  DiscordPresenceStatusDisplay,
+  DiscordPresenceTimestampsMode
+} from "~shared/integrations/discord-presence/settings";
 import {
   DiscordActivity,
   DiscordActivityStatusDisplayType,
@@ -91,13 +95,15 @@ export function buildDiscordPresenceActivity({
   videoState,
   progress,
   settings,
-  now = Date.now()
+  now = Date.now(),
+  ytmdPlayBaseUrl
 }: {
   videoDetails: VideoDetails;
   videoState: VideoState;
   progress: number;
   settings: DiscordPresenceSettings;
   now?: number;
+  ytmdPlayBaseUrl?: string;
 }): DiscordActivity {
   const { title, author, album, id, thumbnails, durationSeconds, channelId, albumId, isLive } = videoDetails;
   const thumbnail = getHighestResThumbnail(thumbnails);
@@ -110,8 +116,21 @@ export function buildDiscordPresenceActivity({
 
   const detailsFallback = title || author || FALLBACK_ACTIVITY_NAME;
   const stateFallback = author || title || FALLBACK_ACTIVITY_NAME;
-  const details = stringLimit(renderTemplate(settings.detailsTemplate, templateContext, detailsFallback), MAX_TEXT_LENGTH, MIN_TEXT_LENGTH);
-  const state = stringLimit(renderTemplate(settings.stateTemplate, templateContext, stateFallback), MAX_TEXT_LENGTH, MIN_TEXT_LENGTH);
+  const renderedDetails = renderTemplate(settings.detailsTemplate, templateContext, detailsFallback);
+  const renderedState = renderTemplate(settings.stateTemplate, templateContext, stateFallback);
+  const isCombinedStatus = settings.statusDisplayType === DiscordPresenceStatusDisplay.ArtistAndSongTitle;
+  const combinedStatus = `${renderedState} — ${renderedDetails}`;
+  const details = stringLimit(
+    isCombinedStatus ? combinedStatus : renderedDetails,
+    MAX_TEXT_LENGTH,
+    MIN_TEXT_LENGTH
+  );
+  const state = isCombinedStatus
+    ? undefined
+    : stringLimit(renderedState, MAX_TEXT_LENGTH, MIN_TEXT_LENGTH);
+  const statusDisplayType = isCombinedStatus
+    ? DiscordPresenceStatusDisplay.SongTitle
+    : settings.statusDisplayType;
 
   let timestamps: DiscordActivity["timestamps"];
   if (videoState === VideoState.Playing && settings.timestampsMode !== DiscordPresenceTimestampsMode.Disabled) {
@@ -143,24 +162,25 @@ export function buildDiscordPresenceActivity({
   }
 
   const buttons: NonNullable<DiscordActivity["buttons"]> = [];
-  if (settings.showButtonYtmd) {
+  // Discord only allows http(s) URLs for buttons. The local redirect server turns the http URL into a ytmd:// deep link.
+  if (settings.showButtonYtmd && ytmdPlayBaseUrl && /^https?:\/\//.test(ytmdPlayBaseUrl)) {
     buttons.push({
       label: "Play on YTMDesktop",
-      url: `ytmd://play/${id}`
+      url: `${ytmdPlayBaseUrl.replace(/\/+$/, "")}/play/${encodeURIComponent(id)}`
     });
   }
   if (settings.showButtonYoutubeMusic) {
     buttons.push({
       label: "Play on YouTube Music",
-      url: `https://music.youtube.com/watch?v=${id}`
+      url: `https://music.youtube.com/watch?v=${encodeURIComponent(id)}`
     });
   }
 
   return {
     type: settings.activityType as unknown as DiscordActivityType,
-    status_display_type: settings.statusDisplayType as unknown as DiscordActivityStatusDisplayType,
+    status_display_type: statusDisplayType as unknown as DiscordActivityStatusDisplayType,
     details,
-    details_url: settings.clickableLinks ? `https://music.youtube.com/watch?v=${id}` : undefined,
+    details_url: settings.clickableLinks ? `https://music.youtube.com/watch?v=${encodeURIComponent(id)}` : undefined,
     state,
     state_url: settings.clickableLinks ? `https://music.youtube.com/channel/${channelId}` : undefined,
     timestamps,

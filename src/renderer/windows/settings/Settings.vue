@@ -558,12 +558,13 @@ function stepLastFMAuth() {
               :options-map="{
                 [DiscordPresenceStatusDisplay.ActivityName]: 'Activity name (YouTube Music)',
                 [DiscordPresenceStatusDisplay.ArtistName]: 'Artist name',
-                [DiscordPresenceStatusDisplay.SongTitle]: 'Song title'
+                [DiscordPresenceStatusDisplay.SongTitle]: 'Song title',
+                [DiscordPresenceStatusDisplay.ArtistAndSongTitle]: 'Artist + song title'
               }"
               type="select"
               indented
               name="Pick status display"
-              description="What Discord shows in your member status"
+              description="What Discord shows in your member status (Artist + song title combines the templates)"
               @change="settingsChanged"
             />
             <YTMDSetting
@@ -649,6 +650,7 @@ function stepLastFMAuth() {
               type="checkbox"
               indented
               name="Play on YTMDesktop button"
+              description="Opens the song in YTMDesktop on the clicking device (requires YTMDesktop running)"
               @change="settingsChanged"
             />
             <YTMDSetting

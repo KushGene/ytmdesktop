@@ -12,6 +12,7 @@ import {
   resolveDiscordPresenceSettings
 } from "~shared/integrations/discord-presence/settings";
 import { buildDiscordPresenceActivity } from "./activity";
+import PlayRedirectServer from "./play-redirect-server";
 
 const DISCORD_CLIENT_ID = "1143202598460076053";
 const PAUSE_HIDE_DELAY = 30 * 1000;
@@ -22,6 +23,7 @@ export default class DiscordPresence extends Integration {
   public override disableFlags = ["disable_discord_presence"];
 
   private discordClient: DiscordClient | null = null;
+  private playRedirectServer: PlayRedirectServer | null = null;
   private ready = false;
   private activityDebounceTimeout: NodeJS.Timeout | string | number | undefined = undefined;
   private pauseTimeout: NodeJS.Timeout | string | number | undefined = undefined;
@@ -80,7 +82,8 @@ export default class DiscordPresence extends Integration {
           videoDetails: this.videoDetails,
           videoState: this.videoState,
           progress: this.progress,
-          settings
+          settings,
+          ytmdPlayBaseUrl: this.playRedirectServer?.baseUrl ?? undefined
         })
       );
     };
@@ -169,8 +172,10 @@ export default class DiscordPresence extends Integration {
 
   public onSetup() {}
 
-  public onEnabled(): void {
+  public async onEnabled(): Promise<void> {
     if (this.discordClient) return;
+    this.playRedirectServer = new PlayRedirectServer();
+    await this.playRedirectServer.start();
     this.discordClient = new DiscordClient(DISCORD_CLIENT_ID);
 
     this.discordClient.on("connect", () => {
@@ -219,6 +224,9 @@ export default class DiscordPresence extends Integration {
       playerStateStore.off("state-changed", this.stateCallback);
       this.stateCallback = null;
     }
+
+    this.playRedirectServer?.stop();
+    this.playRedirectServer = null;
 
     if (!this.discordClient) return;
     this.ready = false;
