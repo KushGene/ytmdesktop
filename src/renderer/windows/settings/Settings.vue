@@ -564,7 +564,7 @@ function stepLastFMAuth() {
               type="select"
               indented
               name="Pick status display"
-              description="What Discord shows in your member status (Artist + song title combines the templates)"
+              description="What Discord shows in your member status (Artist + song title keeps title/artist separate on the card)"
               @change="settingsChanged"
             />
             <YTMDSetting

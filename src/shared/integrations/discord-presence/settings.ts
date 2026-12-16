@@ -28,7 +28,7 @@ export type DiscordPresenceSettings = {
   /**
    * Maps to Discord's status_display_type:
    * 0 = activity name, 1 = state, 2 = details
-   * 3 is a custom mode that combines the rendered state and details templates in details.
+   * 3 is a custom mode that puts the combined state + details text into the activity name field.
    */
   statusDisplayType: DiscordPresenceStatusDisplay;
   /**

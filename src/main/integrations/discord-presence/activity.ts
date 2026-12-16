@@ -118,18 +118,15 @@ export function buildDiscordPresenceActivity({
   const stateFallback = author || title || FALLBACK_ACTIVITY_NAME;
   const renderedDetails = renderTemplate(settings.detailsTemplate, templateContext, detailsFallback);
   const renderedState = renderTemplate(settings.stateTemplate, templateContext, stateFallback);
+  const details = stringLimit(renderedDetails, MAX_TEXT_LENGTH, MIN_TEXT_LENGTH);
+  const state = stringLimit(renderedState, MAX_TEXT_LENGTH, MIN_TEXT_LENGTH);
   const isCombinedStatus = settings.statusDisplayType === DiscordPresenceStatusDisplay.ArtistAndSongTitle;
-  const combinedStatus = `${renderedState} — ${renderedDetails}`;
-  const details = stringLimit(
-    isCombinedStatus ? combinedStatus : renderedDetails,
-    MAX_TEXT_LENGTH,
-    MIN_TEXT_LENGTH
-  );
-  const state = isCombinedStatus
-    ? undefined
-    : stringLimit(renderedState, MAX_TEXT_LENGTH, MIN_TEXT_LENGTH);
+  // Use the activity name for the combined status line so details/state stay as separate card lines.
+  const activityName = isCombinedStatus
+    ? stringLimit(`${renderedState} — ${renderedDetails}`, MAX_TEXT_LENGTH, MIN_TEXT_LENGTH)
+    : undefined;
   const statusDisplayType = isCombinedStatus
-    ? DiscordPresenceStatusDisplay.SongTitle
+    ? DiscordPresenceStatusDisplay.ActivityName
     : settings.statusDisplayType;
 
   let timestamps: DiscordActivity["timestamps"];
@@ -177,6 +174,7 @@ export function buildDiscordPresenceActivity({
   }
 
   return {
+    name: activityName,
     type: settings.activityType as unknown as DiscordActivityType,
     status_display_type: statusDisplayType as unknown as DiscordActivityStatusDisplayType,
     details,

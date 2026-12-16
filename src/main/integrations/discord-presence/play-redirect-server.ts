@@ -9,6 +9,8 @@ export default class PlayRedirectServer {
   private server: Server | null = null;
   private url: string | null = null;
 
+  constructor(private readonly port: number = PLAY_REDIRECT_PORT) {}
+
   public get baseUrl(): string | null {
     return this.url;
   }
@@ -22,7 +24,7 @@ export default class PlayRedirectServer {
         log.error("Discord play redirect server failed to start", error);
         resolve();
       });
-      server.listen(PLAY_REDIRECT_PORT, "127.0.0.1", () => {
+      server.listen(this.port, "127.0.0.1", () => {
         const address = server.address();
         if (address && typeof address === "object") {
           this.server = server;
