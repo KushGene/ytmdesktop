@@ -13,23 +13,49 @@ function directoryExists(dirPath: string): boolean {
   }
 }
 
-function getIPCPath(id: number): string {
+const FLATPAK_DISCORD_DIRS = [
+  "com.discordapp.Discord",
+  "com.discordapp.DiscordCanary",
+  "dev.vencord.Vesktop",
+  "dev.vencord.VesktopCanary"
+];
+
+function getIPCPaths(): string[] {
   if (process.platform === "win32") {
-    return `\\\\?\\pipe\\discord-ipc-${id}`;
+    return Array.from({ length: 10 }, (_, id) => `\\\\?\\pipe\\discord-ipc-${id}`);
   }
 
-  const dirtyPrefix = process.env.XDG_RUNTIME_DIR || process.env.TMPDIR || process.env.TMP || process.env.TEMP || "/tmp";
-  const prefix = dirtyPrefix.replace(/\/$/, "");
-  const discordSnapDir = "snap.discord";
-  const discordFlatpakDir = "com.discordapp.Discord";
+  const envPrefixes = [process.env.XDG_RUNTIME_DIR, process.env.TMPDIR, process.env.TMP, process.env.TEMP]
+    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    .map(value => value.replace(/\/+$/, ""));
+  const prefixes = [...new Set([...envPrefixes, "/tmp"])];
 
-  if (directoryExists(`${prefix}/${discordSnapDir}`)) {
-    return `${prefix}/${discordSnapDir}/discord-ipc-${id}`;
-  } else if (directoryExists(`${prefix}/${discordFlatpakDir}`)) {
-    return `${prefix}/app/${discordFlatpakDir}/discord-ipc-${id}`;
-  } else {
-    return `${prefix}/discord-ipc-${id}`;
+  const paths: string[] = [];
+  const addPaths = (dir: string) => {
+    for (let id = 0; id < 10; id++) {
+      const ipcPath = `${dir}/discord-ipc-${id}`;
+      if (!paths.includes(ipcPath)) paths.push(ipcPath);
+    }
+  };
+
+  for (const prefix of prefixes) {
+    // Native builds, including custom clients such as Vesktop, use the runtime directory directly
+    addPaths(prefix);
+
+    const snapDir = `${prefix}/snap.discord`;
+    if (directoryExists(snapDir)) {
+      addPaths(snapDir);
+    }
+
+    for (const flatpakDir of FLATPAK_DISCORD_DIRS) {
+      const flatpakPath = `${prefix}/app/${flatpakDir}`;
+      if (directoryExists(flatpakPath)) {
+        addPaths(flatpakPath);
+      }
+    }
   }
+
+  return paths;
 }
 
 export default class DiscordClient extends EventEmitter {
@@ -48,15 +74,15 @@ export default class DiscordClient extends EventEmitter {
     if (this.connectionPromise) return this.connectionPromise;
     this.ipcClient.removeAllListeners();
 
+    const ipcPaths = getIPCPaths();
+
     // Promise chaining is OK here, we're looping through different IPC paths and seeing which one works
     // eslint-disable-next-line no-async-promise-executor
     this.connectionPromise = new Promise(async (resolve, reject) => {
-      log.debug("dipc: initiated connection loop over 10 ids");
-      let id = 0;
-      while (id < 10) {
+      log.debug(`dipc: initiated connection loop over ${ipcPaths.length} paths`);
+      for (const ipcPath of ipcPaths) {
         try {
           await new Promise<void>((ipcResolve, ipcReject) => {
-            const ipcPath = getIPCPath(id);
             log.debug("dipc: connecting to discord at", ipcPath);
             this.ipcClient.once("close", () => {
               this.ipcClient.removeAllListeners();
@@ -64,14 +90,14 @@ export default class DiscordClient extends EventEmitter {
               ipcReject();
             });
             this.ipcClient.once("error", error => {
-              log.error("dipc: socket error connecting to discord", error);
+              log.debug("dipc: socket error connecting to discord", error);
             });
             this.ipcClient.once("connect", () => {
               log.debug("dipc: connected to discord at", ipcPath);
               this.ipcClient.removeAllListeners();
               ipcResolve();
             });
-            this.ipcClient.connect(getIPCPath(id));
+            this.ipcClient.connect(ipcPath);
           });
 
           this.connected = true;
@@ -106,7 +132,7 @@ export default class DiscordClient extends EventEmitter {
 
           return;
         } catch {
-          id++;
+          // Try the next IPC path
         }
       }
 

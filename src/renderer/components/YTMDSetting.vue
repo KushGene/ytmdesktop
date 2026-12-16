@@ -1,4 +1,4 @@
-<script setup lang="ts" generic="T extends 'checkbox' | 'file' | 'range' | 'select' | 'custom'">
+<script setup lang="ts" generic="T extends 'checkbox' | 'file' | 'range' | 'select' | 'custom' | 'text'">
 import { computed, ref } from "vue";
 
 type ModelValue = {
@@ -7,6 +7,7 @@ type ModelValue = {
   range: number;
   custom: never;
   select: number;
+  text: string;
 };
 
 const props = defineProps<{
@@ -111,8 +112,10 @@ function select(optionKey: string) {
     <input
       v-if="type !== 'file' && type !== 'range' && type !== 'select' && type !== 'custom'"
       v-model="value"
+      :class="{ 'text-input': type === 'text' }"
       :disabled="disabled"
       :type="props.type"
+      :spellcheck="type === 'text' ? false : undefined"
       @change="$emit('change', $event)"
     >
     <div
@@ -303,6 +306,23 @@ input[type="file"] {
   display: none;
 }
 
+input[type="text"].text-input {
+  box-sizing: border-box;
+  width: 216px;
+  padding: 8px;
+  border: none;
+  border-radius: 4px;
+  background-color: #212121;
+  color: #eeeeee;
+  font-family: inherit;
+  font-size: inherit;
+  outline: none;
+}
+
+input[type="text"].text-input:focus {
+  box-shadow: 0 0 0 1px #f44336;
+}
+
 .file-picker {
   background-color: #212121;
   border-radius: 4px;
@@ -410,7 +430,7 @@ input[type="range"]::-webkit-slider-thumb {
   position: absolute;
   left: 0;
   right: 0;
-  z-index: 1;
+  z-index: 3;
   border-radius: 0 0 4px 4px;
   width: 100%;
 }

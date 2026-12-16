@@ -1,3 +1,5 @@
+import type { DiscordPresenceSettings } from "../integrations/discord-presence/settings";
+
 export enum TrayIconStyle {
   Auto = 0,
   White = 1,
@@ -62,6 +64,7 @@ export type StoreSchema = {
     sessionKey: string | null;
     scrobblePercent: number;
   };
+  discordPresence: DiscordPresenceSettings;
   developer: {
     enableDevTools: boolean;
   };

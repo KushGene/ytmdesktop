@@ -1,54 +1,20 @@
 import PlayerStateStore from "../../services/playerstatestore";
+import ConfigStore from "../../services/configstore";
 import DiscordClient from "./minimal-discord-client";
 import log from "electron-log";
-import { DiscordActivityType } from "./minimal-discord-client/types";
 import Integration from "../integration";
 import MemoryStore from "../../services/memorystore";
 import { MemoryStoreSchema } from "~shared/store/schema";
-import { PlayerState, Thumbnail, VideoDetails, VideoState } from "~shared/playerstatestore/types";
+import { PlayerState, VideoDetails, VideoState } from "~shared/playerstatestore/types";
+import {
+  DiscordPresencePauseBehavior,
+  DiscordPresenceSettings,
+  resolveDiscordPresenceSettings
+} from "~shared/integrations/discord-presence/settings";
+import { buildDiscordPresenceActivity } from "./activity";
 
 const DISCORD_CLIENT_ID = "1143202598460076053";
-
-function getHighestResThumbnail(thumbnails: Thumbnail[]): string {
-  return thumbnails.reduce(
-    (accumulator, current) => (current.height * current.width <= accumulator.height * accumulator.width ? accumulator : current),
-    thumbnails[0]
-  ).url;
-}
-
-function getSmallImageKey(state: VideoState) {
-  // Developer Note:
-  // You can add "-invert" to the end of the image key to invert (Black with White Border)
-  switch (state) {
-    case VideoState.Playing: {
-      return "play-border";
-    }
-    default: {
-      return "pause-border";
-    }
-  }
-}
-
-function getSmallImageText(state: VideoState) {
-  switch (state) {
-    case VideoState.Playing: {
-      return "Playing";
-    }
-    default: {
-      return "Paused";
-    }
-  }
-}
-
-function stringLimit(str: string, limit: number, minimum: number) {
-  if (str.length > limit) {
-    return str.substring(0, limit - 3).trim() + "...";
-  }
-  if (str.length < minimum) {
-    return str.padEnd(minimum, "​"); // There's a zero width space here
-  }
-  return str;
-}
+const PAUSE_HIDE_DELAY = 30 * 1000;
 
 export default class DiscordPresence extends Integration {
   public name = "DiscordPresence";
@@ -61,6 +27,7 @@ export default class DiscordPresence extends Integration {
   private pauseTimeout: NodeJS.Timeout | string | number | undefined = undefined;
   private connectionRetryTimeout: NodeJS.Timeout | string | number | undefined = undefined;
   private stateCallback: ((event: PlayerState) => void) | null = null;
+  private storeUnsubscribe: (() => void) | null = null;
 
   private videoState: VideoState = VideoState.Unknown;
   private videoDetails: VideoDetails | null = null;
@@ -68,43 +35,80 @@ export default class DiscordPresence extends Integration {
 
   private connectionRetries: number = 0;
 
-  private updateActivity() {
-    if (this.activityDebounceTimeout) return;
-    this.activityDebounceTimeout = setTimeout(() => {
+  private getSettings(): DiscordPresenceSettings {
+    const configStore = this.getService(ConfigStore);
+    return resolveDiscordPresenceSettings(configStore.get("discordPresence"));
+  }
+
+  private clearActivity() {
+    if (this.activityDebounceTimeout) {
+      clearTimeout(this.activityDebounceTimeout);
+      this.activityDebounceTimeout = undefined;
+    }
+    this.discordClient?.clearActivity();
+  }
+
+  private schedulePauseClear() {
+    clearTimeout(this.pauseTimeout);
+    this.pauseTimeout = setTimeout(() => {
+      this.pauseTimeout = undefined;
+      if (!this.discordClient || !this.ready) return;
+      this.clearActivity();
+    }, PAUSE_HIDE_DELAY);
+  }
+
+  private updateActivity(immediate = false) {
+    if (!this.ready) return;
+
+    if (this.activityDebounceTimeout) {
+      if (!immediate) return;
+      clearTimeout(this.activityDebounceTimeout);
+      this.activityDebounceTimeout = undefined;
+    }
+
+    const sendActivity = () => {
+      this.activityDebounceTimeout = undefined;
+      if (!this.ready) return;
       if (!this.videoDetails) {
         this.discordClient?.clearActivity();
         return;
       }
-      const { title, author, album, id, thumbnails, durationSeconds, channelId, albumId } = this.videoDetails;
-      const thumbnail = getHighestResThumbnail(thumbnails);
-      this.discordClient?.setActivity({
-        type: DiscordActivityType.Listening,
-        status_display_type: 1,
-        details: stringLimit(title, 128, 2),
-        details_url: `https://music.youtube.com/watch?v=${id}`,
-        state: stringLimit(author, 128, 2),
-        state_url: `https://music.youtube.com/channel/${channelId}`,
-        timestamps: {
-          start: this.videoState === VideoState.Playing ? Date.now() - this.progress * 1000 : undefined,
-          end: this.videoState === VideoState.Playing ? Date.now() + (durationSeconds - this.progress) * 1000 : undefined
-        },
-        assets: {
-          large_image: (thumbnail?.length ?? 0) <= 256 ? thumbnail : "ytmd-logo",
-          large_text: album ? stringLimit(album, 128, 2) : undefined,
-          large_url: albumId ? `https://music.youtube.com/browse/${albumId}` : undefined,
-          small_image: getSmallImageKey(this.videoState),
-          small_text: getSmallImageText(this.videoState)
-        },
-        instance: false,
-        buttons: [
-          {
-            label: "Play on YTMDesktop",
-            url: `ytmd://play/${id}`
-          }
-        ]
-      });
-      this.activityDebounceTimeout = undefined;
-    }, 1000);
+
+      const settings = this.getSettings();
+      this.discordClient?.setActivity(
+        buildDiscordPresenceActivity({
+          videoDetails: this.videoDetails,
+          videoState: this.videoState,
+          progress: this.progress,
+          settings
+        })
+      );
+    };
+
+    if (immediate) {
+      sendActivity();
+    } else {
+      this.activityDebounceTimeout = setTimeout(sendActivity, 1000);
+    }
+  }
+
+  private handleSettingsChanged() {
+    if (!this.ready || !this.videoDetails) return;
+
+    clearTimeout(this.pauseTimeout);
+    this.pauseTimeout = undefined;
+
+    const settings = this.getSettings();
+    const isPlaying = this.videoState === VideoState.Playing;
+    if (!isPlaying && settings.pauseBehavior === DiscordPresencePauseBehavior.HideImmediately) {
+      this.clearActivity();
+      return;
+    }
+
+    this.updateActivity(true);
+    if (!isPlaying && settings.pauseBehavior === DiscordPresencePauseBehavior.HideAfterDelay) {
+      this.schedulePauseClear();
+    }
   }
 
   private playerStateChanged(state: PlayerState) {
@@ -112,7 +116,12 @@ export default class DiscordPresence extends Integration {
 
     const { videoDetails, videoProgress, trackState, hasFullMetadata } = state;
     if (!videoDetails) {
-      this.discordClient?.clearActivity();
+      this.videoDetails = null;
+      this.videoState = trackState;
+      this.progress = 0;
+      clearTimeout(this.pauseTimeout);
+      this.pauseTimeout = undefined;
+      this.clearActivity();
       return;
     }
     const oldState = this.videoState ?? null;
@@ -131,11 +140,13 @@ export default class DiscordPresence extends Integration {
     clearTimeout(this.pauseTimeout);
     this.pauseTimeout = undefined;
     if (state.trackState == VideoState.Playing) return;
-    this.pauseTimeout = setTimeout(() => {
-      if (!this.discordClient && !this.ready) return;
-      this.discordClient?.clearActivity();
-      this.pauseTimeout = undefined;
-    }, 30 * 1000);
+
+    const { pauseBehavior } = this.getSettings();
+    if (pauseBehavior === DiscordPresencePauseBehavior.HideImmediately) {
+      this.clearActivity();
+    } else if (pauseBehavior === DiscordPresencePauseBehavior.HideAfterDelay) {
+      this.schedulePauseClear();
+    }
   }
 
   private retryDiscordConnection() {
@@ -167,6 +178,7 @@ export default class DiscordPresence extends Integration {
       this.connectionRetries = 0;
       const memoryStore = this.getService(MemoryStore<MemoryStoreSchema>);
       memoryStore.set("discordPresenceConnectionFailed", false);
+      this.handleSettingsChanged();
     });
     this.discordClient.on("close", () => {
       log.info("Discord connection closed");
@@ -180,6 +192,11 @@ export default class DiscordPresence extends Integration {
 
     const playerStateStore = this.getService(PlayerStateStore);
     playerStateStore.on("state-changed", this.stateCallback);
+
+    const configStore = this.getService(ConfigStore);
+    this.storeUnsubscribe = configStore.onDidChange("discordPresence", () => {
+      this.handleSettingsChanged();
+    });
   }
 
   public onDisabled(): void {
@@ -192,9 +209,15 @@ export default class DiscordPresence extends Integration {
     clearTimeout(this.connectionRetryTimeout);
     this.activityDebounceTimeout = this.pauseTimeout = this.connectionRetryTimeout = undefined;
 
+    if (this.storeUnsubscribe) {
+      this.storeUnsubscribe();
+      this.storeUnsubscribe = null;
+    }
+
     if (this.stateCallback) {
       const playerStateStore = this.getService(PlayerStateStore);
       playerStateStore.off("state-changed", this.stateCallback);
+      this.stateCallback = null;
     }
 
     if (!this.discordClient) return;

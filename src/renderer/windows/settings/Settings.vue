@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { reactive, ref } from "vue";
 import KeybindInput from "../../components/KeybindInput.vue";
 import YTMDSetting from "../../components/YTMDSetting.vue";
 import { StoreSchema, TrayIconStyle } from "~shared/store/schema";
 import { AuthToken } from "~shared/integrations/companion-server/types";
+import {
+  DiscordPresenceActivityType,
+  DiscordPresencePauseBehavior,
+  DiscordPresenceStatusDisplay,
+  DiscordPresenceTimestampsMode,
+  DiscordPresenceSettings,
+  resolveDiscordPresenceSettings
+} from "~shared/integrations/discord-presence/settings";
 import logo from "~assets/icons/ytmd.png";
 
 declare const YTMD_GIT_COMMIT_HASH: string | undefined;
@@ -37,6 +45,9 @@ const playback: StoreSchema["playback"] = await store.get("playback");
 const integrations: StoreSchema["integrations"] = await store.get("integrations");
 const shortcuts: StoreSchema["shortcuts"] = await store.get("shortcuts");
 const lastFM: StoreSchema["lastfm"] = await store.get("lastfm");
+const discordPresence = reactive<DiscordPresenceSettings>(
+  resolveDiscordPresenceSettings(await store.get("discordPresence"))
+);
 
 const disableHardwareAcceleration = ref<boolean>(general.disableHardwareAcceleration);
 const hideToTrayOnClose = ref<boolean>(general.hideToTrayOnClose);
@@ -107,6 +118,7 @@ store.onDidAnyChange(async newState => {
   lastFMEnabled.value = newState.integrations.lastFMEnabled;
   lastFMSessionKey.value = newState.lastfm.sessionKey;
   scrobblePercent.value = newState.lastfm.scrobblePercent;
+  Object.assign(discordPresence, resolveDiscordPresenceSettings(newState.discordPresence));
   enhancedMediaServiceEnabled.value = newState.integrations.enhancedMediaServiceEnabled;
 
   shortcutPlayPause.value = newState.shortcuts.playPause;
@@ -172,6 +184,7 @@ async function memorySettingsChanged() {
 }
 
 async function settingsChanged() {
+  store.set("discordPresence", resolveDiscordPresenceSettings({ ...discordPresence }));
   store.set("general.hideToTrayOnClose", hideToTrayOnClose.value);
   store.set("general.showNotificationOnSongChange", showNotificationOnSongChange.value);
   store.set("general.startOnBoot", startOnBoot.value);
@@ -539,6 +552,113 @@ function stepLastFMAuth() {
             name="Discord rich presence"
             @change="settingsChanged"
           />
+          <template v-if="discordPresenceEnabled">
+            <YTMDSetting
+              v-model="discordPresence.statusDisplayType"
+              :options-map="{
+                [DiscordPresenceStatusDisplay.ActivityName]: 'Activity name (YouTube Music)',
+                [DiscordPresenceStatusDisplay.ArtistName]: 'Artist name',
+                [DiscordPresenceStatusDisplay.SongTitle]: 'Song title'
+              }"
+              type="select"
+              indented
+              name="Pick status display"
+              description="What Discord shows in your member status"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.activityType"
+              :options-map="{
+                [DiscordPresenceActivityType.Listening]: 'Listening to',
+                [DiscordPresenceActivityType.Playing]: 'Playing',
+                [DiscordPresenceActivityType.Watching]: 'Watching',
+                [DiscordPresenceActivityType.Competing]: 'Competing in'
+              }"
+              type="select"
+              indented
+              name="Activity type"
+              description="Prefix used by Discord for your activity"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.detailsTemplate"
+              type="text"
+              indented
+              name="Details template"
+              description="Placeholders: {title}, {artist}, {album}, {duration}"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.stateTemplate"
+              type="text"
+              indented
+              name="State template"
+              description="Placeholders: {title}, {artist}, {album}, {duration}"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.timestampsMode"
+              :options-map="{
+                [DiscordPresenceTimestampsMode.Disabled]: 'Off',
+                [DiscordPresenceTimestampsMode.Progress]: 'Progress bar',
+                [DiscordPresenceTimestampsMode.Elapsed]: 'Elapsed time'
+              }"
+              type="select"
+              indented
+              name="Timestamps"
+              description="Show playback progress or elapsed time in Discord"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.pauseBehavior"
+              :options-map="{
+                [DiscordPresencePauseBehavior.HideAfterDelay]: 'Hide after 30 seconds',
+                [DiscordPresencePauseBehavior.HideImmediately]: 'Hide immediately',
+                [DiscordPresencePauseBehavior.KeepVisible]: 'Keep visible'
+              }"
+              type="select"
+              indented
+              name="When paused"
+              description="Choose how the presence behaves while playback is paused"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.showAlbumArt"
+              type="checkbox"
+              indented
+              name="Show album art"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.showStatusIcon"
+              type="checkbox"
+              indented
+              name="Show play/pause icon"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.clickableLinks"
+              type="checkbox"
+              indented
+              name="Clickable links"
+              description="Open track, artist and album in YouTube Music when clicked"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.showButtonYtmd"
+              type="checkbox"
+              indented
+              name="Play on YTMDesktop button"
+              @change="settingsChanged"
+            />
+            <YTMDSetting
+              v-model="discordPresence.showButtonYoutubeMusic"
+              type="checkbox"
+              indented
+              name="Play on YouTube Music button"
+              @change="settingsChanged"
+            />
+          </template>
           <div
             v-if="discordPresenceEnabled && discordPresenceConnectionFailed"
             class="setting indented"

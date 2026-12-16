@@ -2,6 +2,7 @@ import Conf from "conf";
 import { app, ipcMain } from "electron";
 import log from "electron-log";
 import { StoreSchema, TrayIconStyle } from "~shared/store/schema";
+import { DEFAULT_DISCORD_PRESENCE_SETTINGS } from "~shared/integrations/discord-presence/settings";
 import { DependencyConstructor, Paths, ValueAtPath } from "~shared/types";
 import Service from "../service";
 import AppWindowManager from "../windowmanager";
@@ -80,6 +81,7 @@ export default class ConfigStore extends Service {
           sessionKey: null,
           scrobblePercent: 50
         },
+        discordPresence: { ...DEFAULT_DISCORD_PRESENCE_SETTINGS },
         developer: {
           enableDevTools: false
         }
